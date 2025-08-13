@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from "react";
-import api from "../services/ep1";
+import axios from "axios";
 import styled, { keyframes } from "styled-components";
 import { motion } from "framer-motion";
-import { BASE_URL } from '../services/ep1';
-import axios from "axios";
-import global1 from "../global1";
+import { BASE_URL } from "../services/api";
+import { formatInTimeZone } from "date-fns-tz";
 
-
+// Loading animation keyframes
 const spin = keyframes`
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
@@ -88,34 +87,107 @@ const LoadingSpinner = styled.div`
   margin: 2rem auto;
 `;
 
-const LoadingRow = styled(TableRow)`
-  td {
-    text-align: center;
-    padding: 2rem;
+const FilterSection = styled.div`
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1.5rem;
+`;
+
+const Input = styled.input`
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #cbd5e0;
+  border-radius: 4px;
+  flex: 1;
+  min-width: 150px;
+  font-size: 1rem;
+`;
+
+const Button = styled.button`
+  background-color: #2b6cb0;
+  color: white;
+  padding: 0.5rem 1rem;
+  border-radius: 4px;
+  border: none;
+  cursor: pointer;
+  align-self: center;
+  font-weight: 600;
+
+  &:hover {
+    background-color: #2c5282;
   }
 `;
 
+const IST_TIMEZONE = "Asia/Kolkata";
+
+function formatToIST(timestamp) {
+  if (!timestamp) return "-";
+  try {
+    const date = new Date(timestamp);
+    return formatInTimeZone(date, IST_TIMEZONE, "yyyy-MM-dd HH:mm:ss 'IST'");
+  } catch (err) {
+    console.error("Date formatting error:", err);
+    return "-";
+  }
+}
+
 export default function History() {
   const [records, setRecords] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
 
-  useEffect(() => {
+  // Filters for backend API call
+  const [filters, setFilters] = useState({
+    colid: localStorage.getItem("colid") || "",
+    program_code: "",
+    year: "",
+    course_code: "",
+    name: "",
+  });
+
+ 
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const fetchHistory = () => {
     setIsLoading(true);
-    const colid = parseInt(global1.colid) || 0;
+    
+    const params = {};
+    Object.entries(filters).forEach(([key, val]) => {
+      if (val && val.trim() !== "") {
+        params[key] = val.trim();
+      }
+    });
 
-    axios.get(`${BASE_URL}api/attendance_history`, {
-      params: { colid }  // Add this line
-    })
-    .then((res) => {
-      setRecords(res.data);
-    })
+    axios
+      .get(`${BASE_URL}api/attendance_history`, { params })
+      .then((res) => {
+        setRecords(res.data);
+      })
       .catch((err) => {
         console.error("Failed to load history", err);
+        setRecords([]);
       })
       .finally(() => {
         setIsLoading(false);
       });
+  };
+
+  useEffect(() => {
+    fetchHistory();
   }, []);
+
+  const handleChange = (e) => {
+    setFilters({
+      ...filters,
+      [e.target.name]: e.target.value,
+    });
+  };
+
+  // Filter records locally by student name search term (case insensitive)
+  const filteredRecords = records.filter((r) =>
+    (r.name || r.Student_name || "")
+      .toLowerCase()
+      .includes(searchTerm.toLowerCase())
+  );
 
   return (
     <Container>
@@ -126,9 +198,47 @@ export default function History() {
       >
         <Title>Attendance History</Title>
 
+        {/* Filters */}
+        <FilterSection>
+          <Input
+            type="text"
+            placeholder="College ID"
+            name="colid"
+            value={filters.colid}
+            onChange={handleChange}
+          />
+          <Input
+            type="text"
+            placeholder="Search by Program Code"
+            name="program_code"
+            value={filters.program_code}
+            onChange={handleChange}
+          />
+          <Input
+            type="text"
+            placeholder=" Search by Year"
+            name="year"
+            value={filters.year}
+            onChange={handleChange}
+          />
+           {/* Client-side search input */}
+        <Input
+          type="text"
+          placeholder="Search by Student Name "
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          style={{ marginBottom: "1rem" }}
+        />
+
+      
+          <Button onClick={fetchHistory}>Apply Filters</Button>
+        </FilterSection>
+
+        
+        {/* Data Table */}
         {isLoading ? (
           <LoadingSpinner />
-        ) : records.length === 0 ? (
+        ) : filteredRecords.length === 0 ? (
           <EmptyState>No attendance records found.</EmptyState>
         ) : (
           <Table>
@@ -136,15 +246,19 @@ export default function History() {
               <tr>
                 <TableHeaderCell>Student</TableHeaderCell>
                 <TableHeaderCell>Timestamp</TableHeaderCell>
+                <TableHeaderCell>Program Code</TableHeaderCell>
+                <TableHeaderCell>Year</TableHeaderCell>
+                <TableHeaderCell>College ID</TableHeaderCell>
               </tr>
             </TableHeader>
             <tbody>
-              {records.map((r, idx) => (
+              {filteredRecords.map((r, idx) => (
                 <TableRow key={idx}>
-                  <TableCell>{r.name}</TableCell>
-                  <TimestampCell>
-                    {new Date(r.timestamp).toLocaleString()}
-                  </TimestampCell>
+                  <TableCell>{r.name || r.Student_name || "-"}</TableCell>
+                  <TimestampCell>{formatToIST(r.timestamp)}</TimestampCell>
+                  <TableCell>{r.programcode || "-"}</TableCell>
+                  <TableCell>{r.admissionyear || "-"}</TableCell>
+                  <TableCell>{r.colid || "-"}</TableCell>
                 </TableRow>
               ))}
             </tbody>

@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Routes, Route } from "react-router-dom";
-import Login from "./auth/Login";
-import FaceLogin from "./auth/FaceLogin";
-import AttendanceOptions from "./auth/AttendanceOptions"; 
-import Register from "./auth/Register";
+import Login from "./auth/Login.jsx";
+import FaceLogin from "./auth/FaceLogin.jsx";
+import AttendanceOptions from "./auth/AttendanceOptions.jsx"; 
+import Register from "./auth/Register.jsx";
 import AuthNav from "./AuthNav";
 import api from "./services/ep1";
 import { AuthContext } from "./Authcontext";
@@ -33,7 +33,7 @@ export default function AuthApp() {
 
   return (
     <AuthContext.Provider value={{ authenticated, setAuthenticated, checkAuth }}>
-      <Routes>
+  <Routes>
   <Route path="/auth" element={<AuthNav />}>
     <Route index element={<AttendanceOptions />} />   
     <Route path="login" element={<Login />} />         

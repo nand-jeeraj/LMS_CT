@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import styled, { keyframes } from "styled-components";
 import { motion } from "framer-motion";
-import { BASE_URL } from "../services/ep1";
+import { BASE_URL } from "../services/api";
 import { Pie } from "react-chartjs-2";
 import {
   Chart as ChartJS,
@@ -13,17 +13,16 @@ import {
 
 ChartJS.register(ArcElement, Tooltip, Legend);
 
-// Spinner animation
 const spin = keyframes`
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
 `;
 
-// Styled Components
 const Container = styled.div`
   max-width: 1200px;
   margin: 2rem auto;
   padding: 0 2rem;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
 `;
 
 const Card = styled(motion.div)`
@@ -37,6 +36,14 @@ const Title = styled.h2`
   color: #2b6cb0;
   font-size: 1.75rem;
   margin-bottom: 1.5rem;
+  font-weight: 600;
+`;
+
+const EmptyState = styled.p`
+  color: #718096;
+  text-align: center;
+  padding: 2rem;
+  font-size: 1.1rem;
 `;
 
 const Table = styled.table`
@@ -54,7 +61,7 @@ const TableRow = styled.tr`
     background-color: #f7fafc;
   }
   &:hover {
-    background-color: #e6fffa;
+    background-color: #ebf8ff;
     cursor: pointer;
   }
 `;
@@ -62,16 +69,19 @@ const TableRow = styled.tr`
 const TableHeaderCell = styled.th`
   padding: 1rem;
   text-align: left;
+  color: #2d3748;
+  font-weight: 600;
   border-bottom: 2px solid #e2e8f0;
 `;
 
 const TableCell = styled.td`
   padding: 1rem;
+  color: #4a5568;
   border-bottom: 1px solid #e2e8f0;
 `;
 
 const StudentCell = styled(TableCell)`
-  font-weight: 500;
+  font-weight: 600;
   color: #2b6cb0;
 `;
 
@@ -99,15 +109,12 @@ const FilterSection = styled.div`
 `;
 
 const Input = styled.input`
-  padding: 0.5rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid #cbd5e0;
   border-radius: 4px;
-`;
-
-const Select = styled.select`
-  padding: 0.5rem;
-  border: 1px solid #cbd5e0;
-  border-radius: 4px;
+  flex: 1;
+  min-width: 150px;
+  font-size: 1rem;
 `;
 
 const Button = styled.button`
@@ -117,23 +124,51 @@ const Button = styled.button`
   border-radius: 4px;
   border: none;
   cursor: pointer;
+  align-self: center;
+  font-weight: 600;
+
+  &:hover {
+    background-color: #2c5282;
+  }
+`;
+
+const StatsContainer = styled.div`
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
+  flex-wrap: wrap;
+`;
+
+const StatCard = styled.div`
+  flex: 1;
+  background: ${(props) => props.bg || "#edf2f7"};
+  padding: 1rem;
+  border-radius: 0.5rem;
+  color: white;
+  text-align: center;
+  font-weight: 600;
+  font-size: 1.1rem;
 `;
 
 export default function Dashboard() {
   const [data, setData] = useState([]);
+  const [filtersApplied, setFiltersApplied] = useState(false);
   const [loading, setLoading] = useState(false);
   const [filters, setFilters] = useState({
     colid: "",
     program_code: "",
     year: "",
-    course_code: ""
   });
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedStudent, setSelectedStudent] = useState(null);
   const [studentChartData, setStudentChartData] = useState(null);
 
-  // Fetch attendance data
   const fetchData = () => {
+    setFiltersApplied(true);
+    if (!filters.colid && !filters.program_code && !filters.year) {
+    setData([]); 
+    return;
+  }
     setLoading(true);
     axios
       .get(`${BASE_URL}api/attendance_dashboard`, { params: filters })
@@ -142,34 +177,43 @@ export default function Dashboard() {
       .finally(() => setLoading(false));
   };
 
-  // Fetch specific student attendance
   const fetchStudentData = (studentName) => {
     axios
-      .get(`${BASE_URL}api/attendance_dashboard`, {
-        params: { ...filters, name: studentName }
+      .get(`${BASE_URL}/api/student_attendance_summary`, {
+        params: {
+          name: studentName,
+          colid: filters.colid,
+          program_code: filters.program_code,
+          year: filters.year
+        }
       })
       .then((res) => {
-        // Example Pie Chart Data: Present vs Absent
-        const total = res.data.reduce((sum, item) => sum + item.count, 0);
-        const present = total;
-        const absent = Math.max(0, 200 - total); // Mock absent calculation
+        const { present, total } = res.data;
+        const absent = Math.max(0, total - present);
 
         setStudentChartData({
-          labels: ["Present", "Absent"],
-          datasets: [
-            {
-              label: "Attendance",
-              data: [present, absent],
-              backgroundColor: ["#38a169", "#e53e3e"]
-            }
-          ]
+          present,
+          total,
+          chart: {
+            labels: [
+              `Present (${present}/${total})`,
+              `Absent (${absent}/${total})`
+            ],
+            datasets: [
+              {
+                label: "Attendance",
+                data: [present, absent],
+                backgroundColor: ["#38a169", "#e53e3e"],
+              },
+            ],
+          },
         });
       })
-      .catch((err) => console.error("Error fetching student data:", err));
+      .catch((err) => console.error("Error fetching student summary:", err));
   };
 
   useEffect(() => {
-    fetchData();
+    
   }, []);
 
   const filteredData = data.filter((d) =>
@@ -181,16 +225,14 @@ export default function Dashboard() {
       <Card initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
         <Title>Attendance Dashboard</Title>
 
-        {/* Filter Section */}
         <FilterSection>
-          <Select
+          <Input
+            placeholder="College ID"
             value={filters.colid}
-            onChange={(e) => setFilters({ ...filters, colid: e.target.value })}
-          >
-            <option value="">Select College ID</option>
-            <option value="C1">C1</option>
-            <option value="C2">C2</option>
-          </Select>
+            onChange={(e) =>
+              setFilters({ ...filters, colid: e.target.value })
+            }
+          />
           <Input
             placeholder="Program Code"
             value={filters.program_code}
@@ -201,13 +243,8 @@ export default function Dashboard() {
           <Input
             placeholder="Year"
             value={filters.year}
-            onChange={(e) => setFilters({ ...filters, year: e.target.value })}
-          />
-          <Input
-            placeholder="Course Code"
-            value={filters.course_code}
             onChange={(e) =>
-              setFilters({ ...filters, course_code: e.target.value })
+              setFilters({ ...filters, year: e.target.value })
             }
           />
           <Button onClick={fetchData}>Apply Filters</Button>
@@ -223,6 +260,8 @@ export default function Dashboard() {
 
         {loading ? (
           <LoadingSpinner />
+        ) : filteredData.length === 0 ? (
+          filtersApplied && <EmptyState>No attendance data found.</EmptyState>
         ) : (
           <Table>
             <TableHeader>
@@ -250,13 +289,14 @@ export default function Dashboard() {
           </Table>
         )}
 
-        {/* Student Pie Chart */}
+        {/* Student Pie Chart + Stats */}
         {selectedStudent && studentChartData && (
           <div style={{ marginTop: "2rem" }}>
             <h3>
               Attendance Report for <b>{selectedStudent}</b>
             </h3>
-            <Pie data={studentChartData} />
+            <Pie data={studentChartData.chart} />
+            
           </div>
         )}
       </Card>
